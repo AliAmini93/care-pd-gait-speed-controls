@@ -102,6 +102,38 @@ python -I -B scripts/care_pd/run_provenance.py encoder-precheck --data-dir /path
 
 [docs/provenance_protocol.md](docs/provenance_protocol.md) gives the inputs, order, protocol classes and limits. [docs/q2_port_exceptions.tsv](docs/q2_port_exceptions.tsv) lists every deviation from the frozen source.
 
+## Benchmark conventions, ordinal searches and pose models
+
+These analyses extend the study after P0, P1 and the follow-ups. All are exploratory, and all reuse the same cohorts.
+
+| Command | Analysis | Needs | Protocol |
+|---|---|---|---|
+| `run_benchmark.py` | Speed only: three-grade replay of P1 and four-grade training, under separate F1 conventions | P0, P1 | [benchmark](docs/benchmark_protocol.md) |
+| `run_ordinal.py search1`, `search2` | Two independent ordinal searches of 36 recipes each | benchmark | [ordinal](docs/ordinal_protocol.md) |
+| `run_ordinal.py multiobjective` | Six objectives on a three-grade and a four-grade task | benchmark, search1 | [ordinal](docs/ordinal_protocol.md) |
+| `run_sequence.py` | CTR-GCN, SkateFormer, MotionBERT and MultiROCKET, alone and fused with speed | P0, P1, third-party files, your own modules | [sequence](docs/sequence_protocol.md) |
+| `run_tuning.py` | Bounded source-only tuning: within cohort, pooled, leave one cohort out | sequence | [sequence](docs/sequence_protocol.md) |
+| `run_biomech.py` | 25 candidate biomechanical descriptors with a matched candidate grid | SMPL model | [sequence](docs/sequence_protocol.md) |
+| `run_full_population.py` | Thirteen three-grade arms of the tuning, descriptor and sequence analyses, fitted once again and scored on all labelled walks, grade 3 included (CPU only) | P0, P1, benchmark, tuning, biomech, sequence (MultiROCKET) | [full population](docs/full_population_protocol.md) |
+
+```bash
+python -I scripts/care_pd/run_benchmark.py --data-dir /path/to/care_pd --out-dir /path/to/results
+python -I scripts/care_pd/run_ordinal.py search1 --data-dir /path/to/care_pd --out-dir /path/to/results
+python -I scripts/care_pd/run_biomech.py --help
+python -I scripts/care_pd/run_full_population.py --help
+```
+
+Four things to know before you start:
+
+- **Three components are missing on purpose.** The CTR-GCN and SkateFormer networks and the MultiROCKET transform are not distributed for licence reasons. You can pass your own file for each. Without it, you leave that family out by name and it is reported as incomplete. Only MotionBERT is complete here, so the four-family comparison cannot be reproduced from this repository alone.
+- **Nothing third-party is downloaded.** SMPL, the 17-joint regressor and the MotionBERT checkpoint must be your own copies, and you must confirm that you may use them.
+- **F1 conventions are never mixed.** The legacy, filtered, official, union and fixed four-grade F1 are different measures and are reported separately.
+- **The `restricted/` folder is private.** It holds row-level predictions and per-cohort values. The summary next to it holds equal-cohort values only and leaves out values about grade 3 alone, but it is not a disclosure review.
+
+`run_full_population.py` changes only the scoring population. It refits each arm as recorded, checks the refit against the stored grade 0-2 predictions (1e-9, identical decisions) and only then predicts the grade-3 walks with the same fitted models. An arm that fails this check is not scored. Grade 3 never enters a fit, so its recall is zero by construction. P1's K alone and P alone, the other MultiROCKET settings and the GPU families are not covered.
+
+No training, selection or fusion step uses a held-out grade. Two preparatory steps do read them: the participant folds of `run_tuning.py` and `run_biomech.py` are stratified by grade, and `run_sequence.py comparators` refits your P1 arms, checks the three main ones (`S`, `PS`, `KS`) against your P1 output and adds a few descriptive metrics for them. The predictions of each new analysis are sealed on disk before they are scored, and each analysis is scored once. Equality with the original kernels was checked on fabricated data only.
+
 ## Repository layout
 
 The original P0/P1 implementation is preserved. Portable follow-up kernels, an explicit input/output wrapper and synthetic tests extend it. [docs/extended_protocol.md](docs/extended_protocol.md) gives coverage, expected ordering, upstream contracts and verification limits. Manuscript figure-generation and layout utilities are excluded; none of the five publication figures has a public regeneration entry point here.
@@ -117,6 +149,15 @@ scripts/care_pd/schema_check.py     pre-metric checks, aggregate output only
 scripts/care_pd/fetch_canonical.py  optional download; requires an explicit flag
 tests/                              synthetic tests; no real data
 docs/protocol.md                    method, thresholds and verdict rules
+
+scripts/care_pd/run_benchmark.py    four-grade benchmark comparison (benchmark_*.py)
+scripts/care_pd/run_ordinal.py      ordinal searches (search1_*.py, search2_*.py, multiobjective_*.py)
+scripts/care_pd/run_sequence.py     sequence families and speed fusion (sequence_*.py)
+scripts/care_pd/run_tuning.py       bounded tuning in three regimes (tuning_*.py)
+scripts/care_pd/run_biomech.py      biomechanical descriptors (biomech_*.py)
+scripts/care_pd/run_full_population.py  three-grade arms scored on all labelled walks (fullpop_*.py)
+docs/extension_contract.tsv         hash of every ported function and its relation to the original
+LICENSES/                           licence text of derived third-party code
 ```
 
 ## Tested environment
@@ -133,7 +174,7 @@ Python 3.11.15, NumPy 1.26.4, SciPy 1.16.0, scikit-learn 1.6.1 and torch 2.9.1+c
 
 ## Licence and citation
 
-The original code is released under the [MIT License](LICENSE). That licence does not cover CARE-PD or any other data.
+The original code is released under the [MIT License](LICENSE). Parts derived from MotionBERT stay under the Apache License 2.0, and the vendored MoMask files keep their own notices; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). No licence here covers CARE-PD or any other data.
 
 To cite this software, use [CITATION.cff](CITATION.cff). If you use CARE-PD, its terms require citing the database (Adeli et al., *CARE-PD: A Multi-Site Anonymized Clinical Dataset for Parkinson's Disease Gait Assessment*, NeurIPS 2025) and the original paper for each cohort you use.
 

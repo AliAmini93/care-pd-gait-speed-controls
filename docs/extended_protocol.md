@@ -135,6 +135,7 @@ virtual-camera choice for MotionAGFormer and unestablished checkpoint/input
 conventions for MotionCLIP. The only pretrained-encoder comparison is the separate
 frozen MoMask probe (`run_provenance.py encoder-probe`), whose source-only scope and two
 disclosed exceptions are documented in [provenance_protocol.md](provenance_protocol.md); no
-other pretrained encoder is evaluated.
+other pretrained encoder is evaluated by the commands on this page. The later sequence analyses,
+which include MotionBERT, are documented in [sequence_protocol.md](sequence_protocol.md).
 
 Historical development labels are not emitted by the portable ABCD output. Computed decisions, controls, contrasts and never-scored outputs retain their frozen definitions.
