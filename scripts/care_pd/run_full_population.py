@@ -170,7 +170,11 @@ def main(argv=None):
     from fullpop_scope import FullPopError
     from sequence_multirocket import ScoreShapeError
     from sequence_store import CampaignError
-    return L.guarded("FULL_POPULATION", (FullPopError, ScoreShapeError, CampaignError), execute, a)
+    previous_umask = os.umask(0o077)
+    try:
+        return L.guarded("FULL_POPULATION", (FullPopError, ScoreShapeError, CampaignError), execute, a)
+    finally:
+        os.umask(previous_umask)
 
 
 if __name__ == "__main__":

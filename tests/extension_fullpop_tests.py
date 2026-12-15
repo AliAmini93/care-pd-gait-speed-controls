@@ -538,11 +538,56 @@ def spy(y):
     return guard(y)
 FT._guard_train = spy
 import run_full_population as R
+import fullpop_steps as ST
+import extension_context as EC
+# This child reads fabricated fixtures only. Retain the actual mismatch diagnostics instead of
+# crashing in the parent when a rejected descriptor arm has no fold record.
+original_run_b1 = ST.run_b1
+def diagnostic_b1(inp, d, *args, **kwargs):
+    result = original_run_b1(inp, d, *args, **kwargs)
+    if not result[0]["feature_parity_B"]:
+        import biomech_features as BF
+        import biomech_common as BC
+        import sequence_kinematics as BK
+        from pathlib import Path
+        old, new = inp.biomech()["B_all"], d.B[d.rows3]
+        def describe(left, right):
+            nan_same = np.isnan(left) == np.isnan(right)
+            valid = np.isfinite(left) & np.isfinite(right)
+            different = valid & (left != right)
+            return {"shape_equal": left.shape == right.shape,
+                    "nan_mask_equal": bool(nan_same.all()),
+                    "finite_difference_count": int(different.sum()),
+                    "max_abs_difference": float(np.abs(left[valid] - right[valid]).max()) if valid.any() else None,
+                    "different_descriptors": [name for j, name in enumerate(BF.NAMES)
+                        if different[:, j].any() or not nan_same[:, j].all()]}
+        print("FABRICATED_FEATURE_PARITY_DIAGNOSTIC", json.dumps(describe(old, new), sort_keys=True))
+        # Compare with the original descriptor extraction path in the same child.
+        original_path = np.full_like(old, np.nan)
+        j0 = BK.load_smpl()["J0"]
+        for row, _, pose, fps in BC.iter_raw_walks(Path(cfg["data"]), d.t["speed"][d.rows3]):
+            original_path[row] = BF.walk_features(np.asarray(pose, dtype=np.float64), float(fps), j0, return_aux=True)[0]
+        print("FABRICATED_ORIGINAL_PATH_VS_STORED", json.dumps(describe(old, original_path), sort_keys=True))
+        print("FABRICATED_ORIGINAL_PATH_VS_FULLPOP", json.dumps(describe(new, original_path), sort_keys=True))
+    return result
+ST.run_b1 = diagnostic_b1
+original_save_summary = EC.save_summary
+def private_summary(path, obj):
+    mask = os.umask(0o077)
+    os.umask(mask)
+    if mask & 0o077 != 0o077:
+        raise AssertionError("summary must be private from creation")
+    return original_save_summary(path, obj)
+EC.save_summary = private_summary
+os.umask(0o022)
 out = []
 for argv in cfg["runs"]:
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
         c = R.main(argv)
+    mask = os.umask(0o022)
+    if mask != 0o022:
+        raise AssertionError("caller umask was not restored")
     out.append([c, buf.getvalue()])
 json.dump({"runs": out, "torch": any(m.split(".")[0] == "torch" for m in sys.modules), "cuda": os.environ.get("CUDA_VISIBLE_DEVICES"),
            "train_max": max(seen) if seen else None, "n_train": len(seen)}, open(cfg["report"], "w"))
@@ -747,10 +792,22 @@ def test_end_to_end(tmp):
     if codes2[1]:
         return
     b1, b2 = (json.loads((store / f"{p}.json").read_text()) for p in ("b1", "b2"))
-    check(all(b1["arms"][a]["parity_pass"] for a in SC.PARTS["b1"]) and b1["feature_parity_B"] and b1["S.REF_equals_benchmark_A0_on_all_walks"],
-          "b1: every tabular arm reproduces its stored predictions; descriptors and the benchmark A0 replay agree")
-    check(all(b2["arms"][a]["parity_pass"] for a in SC.PARTS["b2"]), "b2: every MultiROCKET arm reproduces its stored predictions")
-    check(all(f["bitwise"] for p in (b1, b2) for a in p["arms"].values() for f in a["folds"].values()),
+    b1_ok = (all(b1["arms"].get(a, {}).get("parity_pass") for a in SC.PARTS["b1"])
+             and b1["feature_parity_B"] and b1["S.REF_equals_benchmark_A0_on_all_walks"])
+    b2_ok = all(b2["arms"].get(a, {}).get("parity_pass") for a in SC.PARTS["b2"])
+    check(b1_ok, "b1: every tabular arm reproduces its stored predictions; descriptors and the benchmark A0 replay agree")
+    check(b2_ok, "b2: every MultiROCKET arm reproduces its stored predictions")
+    if not (b1_ok and b2_ok):
+        print("FABRICATED_B1_DIAGNOSTIC", json.dumps({"feature_parity_B": b1["feature_parity_B"],
+              "A0": b1["S.REF_equals_benchmark_A0_on_all_walks"], "arms": b1["arms"]}, sort_keys=True), flush=True)
+        print("FABRICATED_B2_DIAGNOSTIC", json.dumps(b2["arms"], sort_keys=True), flush=True)
+        for t in (texts[4], texts[6]):
+            for line in t.splitlines():
+                if line.startswith(("FABRICATED_", "PARITY ")):
+                    print(line, flush=True)
+        return  # the suite already failed; do not mask the failure with a missing-fold KeyError
+    check(all("folds" in a and len(a["folds"]) == 4 and all(f["bitwise"] for f in a["folds"].values())
+              for p in (b1, b2) for a in p["arms"].values()),
           "every refit is bitwise equal to the stored predictions on fabricated data, rounded ridge keys included")
     check(all(p["inputs"] and all(not k.startswith("/") for k in p["inputs"]) for p in (b1, b2))
           and "restricted/biomech/sealed/R3.npz" in b1["inputs"] and "restricted/tuning/sealed/R3.M08.npz" in b2["inputs"]

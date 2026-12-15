@@ -174,7 +174,8 @@ def run_b1(inp, d, log=print):
             p3, px, folds = RF.tab_arm(FT.biomech_fit_tab_multi, X[d.rows3], X[d.extra], d, plan["configs"][arm],
                                        warned, facts)
         ok = _finish(rep, keep3, keepx, arm, p3, px, folds, plan["stored"][arm], facts)
-        log(f"PARITY {arm} {'PASS' if ok else 'FAIL'}")
+        reason = rep["arms"][arm].get("reason")
+        log(f"PARITY {arm} {'PASS' if ok else 'FAIL'}" + (f"; NOT_PRODUCED: {reason}" if reason else ""))
     rep["S.REF_equals_benchmark_A0_on_all_walks"] = a0_check(inp, d, keep3, keepx)
     rep["convergence_warnings"] = int(warned[0])
     log(f"PARITY S.REF = benchmark A0 on all labelled walks: {'PASS' if rep['S.REF_equals_benchmark_A0_on_all_walks'] else 'FAIL'}")
@@ -204,11 +205,13 @@ def run_b2(inp, d, plan, matching, log=print):
     out, outx, folds = RF.sequence_m08_arm(d, plan["alpha_star"], plan["stackers"], warned, progress=log)
     for arm, k in (("sequence.M08", "native_raw"), ("sequence.M08+S", "fused")):
         ok = _finish(rep, keep3, keepx, arm, out[k], outx[k], folds, plan["stored"][arm])
-        log(f"PARITY {arm} {'PASS' if ok else 'FAIL'}")
+        reason = rep["arms"][arm].get("reason")
+        log(f"PARITY {arm} {'PASS' if ok else 'FAIL'}" + (f"; NOT_PRODUCED: {reason}" if reason else ""))
     arms, armx, folds = RF.tuning_m08_arms(d, plan["manifest"], plan["tuning"], warned, progress=log)
     for arm, k in B2_TUNING.items():
         ok = _finish(rep, keep3, keepx, arm, arms[k], armx[k], folds, plan["stored"][arm])
-        log(f"PARITY {arm} {'PASS' if ok else 'FAIL'}")
+        reason = rep["arms"][arm].get("reason")
+        log(f"PARITY {arm} {'PASS' if ok else 'FAIL'}" + (f"; NOT_PRODUCED: {reason}" if reason else ""))
     rep["convergence_warnings"] = int(warned[0])
     return rep, keep3, keepx
 
