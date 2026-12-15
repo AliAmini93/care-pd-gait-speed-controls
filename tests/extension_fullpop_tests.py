@@ -17,6 +17,7 @@ import hashlib
 import io
 import json
 import os
+import platform
 import re
 import shutil
 import subprocess
@@ -28,6 +29,15 @@ from pathlib import Path
 for _key in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
     os.environ[_key] = "1"
 os.environ["CUDA_VISIBLE_DEVICES"] = ""
+if __name__ == "__main__" and platform.machine() == "x86_64":
+    # Descriptor evaluations differed in the last bits on hosted x86 runners, even
+    # in the same process. Select a non-FMA runtime before importing NumPy and inherit
+    # it in the replay children so the fabricated test can enforce bitwise equality.
+    os.environ["OPENBLAS_CORETYPE"] = "Nehalem"
+    os.environ["NPY_DISABLE_CPU_FEATURES"] = (
+        "AVX,AVX2,FMA3,AVX512F,AVX512CD,AVX512_KNL,AVX512_KNM,"
+        "AVX512_SKX,AVX512_CLX,AVX512_CNL,AVX512_ICL"
+    )
 REPO = Path(__file__).resolve().parents[1]
 CODE = REPO / "scripts" / "care_pd"
 sys.path.insert(0, str(CODE))
@@ -330,12 +340,16 @@ def test_parity():
           "an arm that fails parity keeps no output; the others continue")
     bad_x = rng.random((4, 3))
     bad_x[1, 2] = np.nan
-    ST._finish(rep, k3, kx, "PS.REF", old.copy(), bad_x, folds, old)
+    kept = ST._finish(rep, k3, kx, "PS.REF", old.copy(), bad_x, folds, old)
     nf = ST.not_produced({"b1": {"arms": rep["arms"], "absent": {}, "matching": {}}}, [])
-    check("PS.REF" not in k3 and nf["arms"]["PS.REF"] == "EXTRA_OUTPUT_NONFINITE"
+    check(not kept and "PS.REF" not in k3 and nf["arms"]["PS.REF"] == "EXTRA_OUTPUT_NONFINITE"
           and ST.summarize({"rows": {}, "n_boot": 1, "fix_equals_three_quarters_off": {}, "grade3_recall": ""},
                            {"b1": {"arms": rep["arms"], "absent": {}}})["parity"]["PS.REF"].endswith("EXTRA_OUTPUT_NONFINITE"),
           "an arm with non-finite extra-walk outputs keeps no output and is named with its own reason")
+    kept = ST._finish(rep, k3, kx, "biomech.B", old.copy(), rng.random((4, 3)), {0: folds[0]}, old)
+    check(not kept and "biomech.B" not in k3 and "biomech.B" not in kx
+          and rep["arms"]["biomech.B"] == {"parity_pass": False, "reason": "MISSING_FOLD_COVERAGE"},
+          "missing fold coverage withholds both output arrays and records the reason")
     arms = {a: {"parity_pass": True} for a in SC.PARTS["b1"]} | {"KS.REF": rep["arms"]["KS.REF"]}
     reports = {"b1": {"arms": arms, "absent": {"PS.REF": "NOT_IN_YOUR_TUNING_RUN"}, "matching": {
         "biomech S.REF = S.REF": True, "biomech S = S.TUNED": False, "biomech S+KS.REF = KS.REF": True}}}
@@ -343,6 +357,27 @@ def test_parity():
     check(why["arms"]["KS.REF"] == "PARITY_FAIL_NOT_PRODUCED" and why["arms"]["PS.REF"] == "NOT_IN_YOUR_TUNING_RUN"
           and why["rows"]["biomech.S+B"] == "COMPARATOR_NOT_MATCHED" and why["arms"]["sequence.M08+S"] == "NOT_RUN_GIVEN_UP"
           and "S.REF" not in why["arms"] and "biomech.S+B" not in why["arms"], "every arm or row that is not produced is named with its reason")
+
+
+def test_private_summary(tmp):
+    import extension_context as E
+
+    path = tmp / "private_summary.json"
+    original_umask = os.umask(0o200)
+    try:
+        E.save_summary(path, {"fabricated": True}, mode=0o600)
+        try:
+            E.save_summary(path, {"fabricated": False}, mode=0o600)
+        except E.Refused:
+            exclusive = True
+        else:
+            exclusive = False
+        active_umask = os.umask(0o200)
+    finally:
+        os.umask(original_umask)
+    check(exclusive and path.stat().st_mode & 0o777 == 0o400 and active_umask == 0o200
+          and json.loads(path.read_text(encoding="utf-8")) == {"fabricated": True},
+          "summary creation respects a stricter caller umask and refuses to replace an existing file")
 
 
 def test_a0_check():
@@ -571,14 +606,13 @@ def diagnostic_b1(inp, d, *args, **kwargs):
         print("FABRICATED_ORIGINAL_PATH_VS_FULLPOP", json.dumps(describe(new, original_path), sort_keys=True))
     return result
 ST.run_b1 = diagnostic_b1
-original_save_summary = EC.save_summary
-def private_summary(path, obj):
-    mask = os.umask(0o077)
-    os.umask(mask)
-    if mask & 0o077 != 0o077:
+def check_summary_creation(*args, **kwargs):
+    f = open(*args, **kwargs)
+    if os.fstat(f.fileno()).st_mode & 0o077:
+        f.close()
         raise AssertionError("summary must be private from creation")
-    return original_save_summary(path, obj)
-EC.save_summary = private_summary
+    return f
+EC.open = check_summary_creation
 os.umask(0o022)
 out = []
 for argv in cfg["runs"]:
@@ -792,9 +826,9 @@ def test_end_to_end(tmp):
     if codes2[1]:
         return
     b1, b2 = (json.loads((store / f"{p}.json").read_text()) for p in ("b1", "b2"))
-    b1_ok = (all(b1["arms"].get(a, {}).get("parity_pass") for a in SC.PARTS["b1"])
+    b1_ok = (all(a in b1["arms_kept"] for a in SC.PARTS["b1"])
              and b1["feature_parity_B"] and b1["S.REF_equals_benchmark_A0_on_all_walks"])
-    b2_ok = all(b2["arms"].get(a, {}).get("parity_pass") for a in SC.PARTS["b2"])
+    b2_ok = all(a in b2["arms_kept"] for a in SC.PARTS["b2"])
     check(b1_ok, "b1: every tabular arm reproduces its stored predictions; descriptors and the benchmark A0 replay agree")
     check(b2_ok, "b2: every MultiROCKET arm reproduces its stored predictions")
     if not (b1_ok and b2_ok):
@@ -806,7 +840,8 @@ def test_end_to_end(tmp):
                 if line.startswith(("FABRICATED_", "PARITY ")):
                     print(line, flush=True)
         return  # the suite already failed; do not mask the failure with a missing-fold KeyError
-    check(all("folds" in a and len(a["folds"]) == 4 and all(f["bitwise"] for f in a["folds"].values())
+    check(all(set(a.get("folds", {})) == set(map(str, range(4)))
+              and all(f.get("bitwise") for f in a["folds"].values())
               for p in (b1, b2) for a in p["arms"].values()),
           "every refit is bitwise equal to the stored predictions on fabricated data, rounded ridge keys included")
     check(all(p["inputs"] and all(not k.startswith("/") for k in p["inputs"]) for p in (b1, b2))
@@ -889,6 +924,7 @@ def main():
         test_sequence_fold(tmp / "seq")
         test_tuning_unit_and_stack(tmp / "tun")
         test_parity()
+        test_private_summary(tmp)
         test_a0_check()
         test_scope()
         test_tuning_plan()

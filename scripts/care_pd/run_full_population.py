@@ -113,8 +113,7 @@ def execute(a):
         sha = store.save_json(E.RESULT, res)
         paths = {"p0": a.p0_result, "p1": a.p1_result}
         E.save_summary(summary, {**FS.summarize(res, reports), "scope": L.SCOPE, "restricted_result_sha256": sha,
-                                 "provenance": X.provenance(paths)})
-        os.chmod(summary, 0o600)      # its values depend on the few grade-3 walks; not cleared for sharing
+                                 "provenance": X.provenance(paths)}, mode=0o600)
         print(f"FULL_POPULATION_COMPLETE score rows={len(res['rows'])}")
         return
     windows, plan, matching = (), None, None
@@ -170,11 +169,7 @@ def main(argv=None):
     from fullpop_scope import FullPopError
     from sequence_multirocket import ScoreShapeError
     from sequence_store import CampaignError
-    previous_umask = os.umask(0o077)
-    try:
-        return L.guarded("FULL_POPULATION", (FullPopError, ScoreShapeError, CampaignError), execute, a)
-    finally:
-        os.umask(previous_umask)
+    return L.guarded("FULL_POPULATION", (FullPopError, ScoreShapeError, CampaignError), execute, a)
 
 
 if __name__ == "__main__":

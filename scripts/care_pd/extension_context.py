@@ -246,15 +246,15 @@ def summary_contrasts(block):
     return out
 
 
-def save_summary(path, obj):
-    """Write the summary once, next to the other aggregates of the run."""
+def save_summary(path, obj, *, mode=0o666):
+    """Create the summary once with the requested mode, filtered by the caller's umask."""
     path = X.outside_repo(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     text = json.dumps(jclean(obj), indent=1) + "\n"
     if len(text) > 262144:
         raise C.SourceError("SUMMARY_TOO_LARGE")
     try:
-        with open(path, "x", encoding="utf-8") as f:
+        with open(path, "x", encoding="utf-8", opener=lambda name, flags: os.open(name, flags, mode)) as f:
             f.write(text)
     except FileExistsError:
         raise Refused("RESULT_EXISTS") from None

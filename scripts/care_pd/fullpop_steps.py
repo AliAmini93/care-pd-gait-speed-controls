@@ -136,13 +136,19 @@ def _units_of(p):
 def _finish(rep, keep3, keepx, arm, p3, px, folds, old, facts=None):
     """Keeps the outputs of an arm only if its refit reproduces the stored predictions and its extra-walk outputs are
     finite; otherwise the arm records why it is not produced."""
+    if not folds or not np.array_equal(np.sort(np.concatenate(list(folds.values()))), np.arange(len(p3))):
+        rep["arms"][arm] = {"parity_pass": False, "reason": "MISSING_FOLD_COVERAGE"}
+        return False
     ok, per = RF.parity(p3, old, SC.PARITY_TOL, folds)
     rep["arms"][arm] = {"parity_pass": bool(ok), "folds": {str(o): v for o, v in per.items()}, "facts": facts or {}}
-    if ok and not np.isfinite(px).all():
+    if not ok:
+        rep["arms"][arm]["reason"] = "PARITY_FAIL_NOT_PRODUCED"
+        return False
+    if not np.isfinite(px).all():
         rep["arms"][arm]["reason"] = "EXTRA_OUTPUT_NONFINITE"
-    elif ok:
-        keep3[arm], keepx[arm] = p3, px
-    return ok
+        return False
+    keep3[arm], keepx[arm] = p3, px
+    return True
 
 
 def run_b1(inp, d, log=print):
