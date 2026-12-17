@@ -109,6 +109,7 @@ These analyses extend the study after P0, P1 and the follow-ups. All are explora
 | Command | Analysis | Needs | Protocol |
 |---|---|---|---|
 | `run_benchmark.py` | Speed only: three-grade replay of P1 and four-grade training, under separate F1 conventions | P0, P1 | [benchmark](docs/benchmark_protocol.md) |
+| `run_table_completion.py` | Scores sealed predictions for fixed logistic regression, source-estimated cutpoints, `A1` fixed-label F1 / sensitivities, and optional tuning `S0`/`S2` contrasts under their exact historical draw families (CPU only, schema `table_completion_v1`) | P0, P1, R1C, benchmark (optional: tuning, sequence) | [reproduction guide](docs/reproduction_guide.md) |
 | `run_ordinal.py search1`, `search2` | Two independent ordinal searches of 36 recipes each | benchmark | [ordinal](docs/ordinal_protocol.md) |
 | `run_ordinal.py multiobjective` | Six objectives on a three-grade and a four-grade task | benchmark, search1 | [ordinal](docs/ordinal_protocol.md) |
 | `run_sequence.py` | CTR-GCN, SkateFormer, MotionBERT and MultiROCKET, alone and fused with speed | P0, P1, third-party files, your own modules | [sequence](docs/sequence_protocol.md) |
@@ -118,10 +119,13 @@ These analyses extend the study after P0, P1 and the follow-ups. All are explora
 
 ```bash
 python -I scripts/care_pd/run_benchmark.py --data-dir /path/to/care_pd --out-dir /path/to/results
+python -I scripts/care_pd/run_table_completion.py --data-dir /path/to/care_pd --out-dir /path/to/results
 python -I scripts/care_pd/run_ordinal.py search1 --data-dir /path/to/care_pd --out-dir /path/to/results
 python -I scripts/care_pd/run_biomech.py --help
 python -I scripts/care_pd/run_full_population.py --help
 ```
+
+See [docs/reproduction_guide.md](docs/reproduction_guide.md) for the complete ordered run commands, hardware requirements, external-module contracts (`M02`, `M04`, `M08`) and exact mapping from manuscript tables to local JSON paths.
 
 Four things to know before you start:
 
@@ -151,12 +155,14 @@ tests/                              synthetic tests; no real data
 docs/protocol.md                    method, thresholds and verdict rules
 
 scripts/care_pd/run_benchmark.py    four-grade benchmark comparison (benchmark_*.py)
+scripts/care_pd/run_table_completion.py  completed table metrics from sealed predictions (table_completion_score.py)
 scripts/care_pd/run_ordinal.py      ordinal searches (search1_*.py, search2_*.py, multiobjective_*.py)
 scripts/care_pd/run_sequence.py     sequence families and speed fusion (sequence_*.py)
 scripts/care_pd/run_tuning.py       bounded tuning in three regimes (tuning_*.py)
 scripts/care_pd/run_biomech.py      biomechanical descriptors (biomech_*.py)
 scripts/care_pd/run_full_population.py  three-grade arms scored on all labelled walks (fullpop_*.py)
 docs/extension_contract.tsv         hash of every ported function and its relation to the original
+docs/reproduction_guide.md          ordered commands, external-module setup and table-to-output mapping
 LICENSES/                           licence text of derived third-party code
 ```
 

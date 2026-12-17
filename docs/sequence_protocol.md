@@ -70,6 +70,8 @@ def build(seed, L):        # returns an object with fit() and transform()
 
 The hash of your module is part of the identity of every stored unit. A different implementation gives different numbers. The summary lists the hash of every module file that you passed, also for a family that was given up.
 
+The verified upstream repositories are `https://github.com/Uason-Chen/CTR-GCN` (`M02`), `https://github.com/KAIST-VICLab/SkateFormer` (`M04`) and `https://github.com/ChangWeiTan/MultiRocket` (`M08`), under the licences noted in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md). A generic upstream installation does not match the interface above or reproduce the original numbers because the original adapter and transform files are not distributed. For the full `SMPL_PARENTS` array, `69`-channel layout, window stride (`L // 2`), and for computing the paired `S0` and `S2` contrasts omitted from `tuning_score.CON_METRICS` (`run_table_completion.py --include-tuning-deltas`), see [docs/reproduction_guide.md](reproduction_guide.md).
+
 ## Inputs
 
 Pose rotations are resampled to 30 Hz and passed through neutral-template forward kinematics (beta = 0, root-centred). Recorded translation is not used by any pose model. Windows have 64 frames with stride 32 and the window heading removed. Graph networks use four streams (joint, bone and their motion). MotionBERT uses 17 joints in one fixed orthographic view. MultiROCKET uses 23 root-relative trajectories. Biomechanical descriptors use the whole walk.

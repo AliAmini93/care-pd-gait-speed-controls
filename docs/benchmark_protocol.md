@@ -46,4 +46,6 @@ Use `--stage fit` and `--stage score` to run the two halves separately.
 
 `<out-dir>/benchmark.json` holds equal-cohort values with three decimals. `<out-dir>/restricted/benchmark/` holds sealed row-level predictions and the full result with per-cohort values. Files there are readable by you only. **Do not share them.** Published values in the literature that were computed with other splits, inputs or grade sets are not matched comparators of these arms, and this repository contains none of them.
 
+To compute the remaining manuscript-table cells from the already-sealed benchmark predictions — fixed logistic regression (`LR_C1`), `r1c` source-estimated cutpoints on all labelled walks and on grades 0–2, and direct fixed-label 0–3 F1 and per-grade sensitivities for `A1` — run `scripts/care_pd/run_table_completion.py` after `run_followup.py r1c` and `run_benchmark.py`. It does not alter `benchmark.json` and keeps the four historical draw families separate; see [docs/reproduction_guide.md](reproduction_guide.md).
+
 Exit codes: 0 complete, 2 usage, 10 stage already completed, 20 an input, parity or fit check failed.
