@@ -170,14 +170,6 @@ LICENSES/                           licence text of derived third-party code
 
 Python 3.11.15, NumPy 1.26.4, SciPy 1.16.0, scikit-learn 1.6.1 and torch 2.9.1+cu128. CUDA was unavailable during portable-layout verification; GPU checks and real-data equality remain unverified. `run_p1.py` stops on any other NumPy, SciPy or scikit-learn version. `run_p0.py` records its versions and does not enforce them. GitHub Actions runs the synthetic tests on Python 3.11 with the versions pinned in `requirements.txt`; it downloads no dataset.
 
-## Limitations
-
-- **Four cohorts.** Intervals cover sampling of people within these cohorts. They do not cover refits or unseen sites.
-- **Labels.** Gait items that may underlie these labels (MDS-UPDRS 3.10, and item 29 of the 1987 UPDRS) mention speed, so some agreement between speed and label is expected by construction. The item behind each cohort's labels is not settled, and the integer labels are pooled as released.
-- **Speed proxy.** Units are those of the files and are not verified as metres. The proxy divides a smoothed path length by total walk time, which introduces a bias tied to walk length. It was kept as specified.
-- **Scope.** The extended code includes sequence, graph and residual kernels. CPU fabricated tests exercise the learned kernels, while CUDA CLI scoring remains untested on the verification host. No real-data run of the new portable layout has been performed. Follow-ups are exploratory, with unscored and non-nested branches explicitly retained.
-- **Untrusted pickles.** The dataset files are pickles. They are read after an opcode scan through a restricted unpickler, which reduces the risk but does not make hostile pickles safe. Use the pinned files, keep `python -I`, and do not run scripts from inside the data folder.
-
 ## Licence and citation
 
 The original code is released under the [MIT License](LICENSE). Parts derived from MotionBERT stay under the Apache License 2.0, and the vendored MoMask files keep their own notices; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). No licence here covers CARE-PD or any other data.
